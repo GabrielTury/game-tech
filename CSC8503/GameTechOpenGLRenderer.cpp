@@ -23,28 +23,28 @@ const int _SUN_RADIUS = 1000.0f;
 
 Matrix4 biasMatrix = Matrix::Translation(Vector3(0.5f, 0.5f, 0.5f)) * Matrix::Scale(Vector3(0.5f, 0.5f, 0.5f));
 
-GameTechOpenGLRenderer::GameTechOpenGLRenderer(GameWorld& world) : OGLRenderer(*Window::GetWindow()), gameWorld(world)	{
+GameTechOpenGLRenderer::GameTechOpenGLRenderer(GameWorld& world) : OGLRenderer(*Window::GetWindow()), gameWorld(world) {
 	glEnable(GL_DEPTH_TEST);
 
-	debugShader		= new OGLShader("debug.vert", "debug.frag");
-	shadowShader	= new OGLShader("shadow.vert", "shadow.frag");
-	sceneShader		= new OGLShader("scene.vert", "scene.frag");
+	debugShader = new OGLShader("debug.vert", "debug.frag");
+	shadowShader = new OGLShader("shadow.vert", "shadow.frag");
+	sceneShader = new OGLShader("scene.vert", "scene.frag");
 
 	glGenTextures(1, &shadowTex);
 	glBindTexture(GL_TEXTURE_2D, shadowTex);
 	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-	
+
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT,
-			     SHADOWSIZE, SHADOWSIZE, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
-	
+		SHADOWSIZE, SHADOWSIZE, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
+
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_R_TO_TEXTURE);
 	glBindTexture(GL_TEXTURE_2D, 0);
 
 	glGenFramebuffers(1, &shadowFBO);
 	glBindFramebuffer(GL_FRAMEBUFFER, shadowFBO);
-	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D, shadowTex, 0);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, shadowTex, 0);
 	glDrawBuffer(GL_NONE);
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
@@ -63,7 +63,7 @@ GameTechOpenGLRenderer::GameTechOpenGLRenderer(GameWorld& world) : OGLRenderer(*
 	//Skybox!
 	skyboxShader = new OGLShader("skybox.vert", "skybox.frag");
 	skyboxMesh = new OGLMesh();
-	skyboxMesh->SetVertexPositions({Vector3(-1, 1,-1), Vector3(-1,-1,-1) , Vector3(1,-1,-1) , Vector3(1,1,-1) });
+	skyboxMesh->SetVertexPositions({ Vector3(-1, 1,-1), Vector3(-1,-1,-1) , Vector3(1,-1,-1) , Vector3(1,1,-1) });
 	skyboxMesh->SetVertexIndices({ 0,1,2,2,3,0 });
 	skyboxMesh->UploadToGPU();
 
@@ -81,15 +81,15 @@ GameTechOpenGLRenderer::GameTechOpenGLRenderer(GameWorld& world) : OGLRenderer(*
 	SetDebugLineBufferSizes(1000);
 }
 
-GameTechOpenGLRenderer::~GameTechOpenGLRenderer()	{
+GameTechOpenGLRenderer::~GameTechOpenGLRenderer() {
 	glDeleteTextures(1, &shadowTex);
 	glDeleteFramebuffers(1, &shadowFBO);
 }
 
 bool GameTechOpenGLRenderer::LoadGLTF(const std::string& filename, NCL::Rendering::GLTFScene& intoScene) {
-	if (!GLTFLoader::Load(filename, intoScene))  {
+	if (!GLTFLoader::Load(filename, intoScene)) {
 		return false;
-	}	
+	}
 
 	for (const auto& m : intoScene.meshes) {
 		m->UploadToGPU(this);
@@ -108,10 +108,10 @@ void GameTechOpenGLRenderer::LoadSkybox() {
 		"/Cubemap/skyrender0005.png"
 	};
 
-	uint32_t width[6]		= { 0 };
-	uint32_t height[6]		= { 0 };
-	uint32_t channels[6]	= { 0 };
-	uint32_t flags[6]		= { 0 };
+	uint32_t width[6] = { 0 };
+	uint32_t height[6] = { 0 };
+	uint32_t channels[6] = { 0 };
+	uint32_t flags[6] = { 0 };
 
 	vector<char*> texData(6, nullptr);
 
@@ -176,7 +176,7 @@ void GameTechOpenGLRenderer::BuildObjectList() {
 				if (m.type == MaterialType::Opaque) {
 					activeOpaqueObjects.emplace_back(g);
 				}
-				else if(m.type == MaterialType::Transparent) {
+				else if (m.type == MaterialType::Transparent) {
 					activeTransparentObjects.emplace_back(g);
 				}
 				else {
@@ -211,8 +211,8 @@ void GameTechOpenGLRenderer::ShadowMapPass() {
 
 	BindShader(*shadowShader);
 
-	int mvpLocation			= glGetUniformLocation(shadowShader->GetProgramID(), "mvpMatrix");
-	const int animLocation	= glGetUniformLocation(shadowShader->GetProgramID(), "hasAnim");
+	int mvpLocation = glGetUniformLocation(shadowShader->GetProgramID(), "mvpMatrix");
+	const int animLocation = glGetUniformLocation(shadowShader->GetProgramID(), "hasAnim");
 
 	Matrix4 shadowViewMatrix = Matrix::View(gameWorld.GetSunPosition(), Vector3(0, 0, 0), Vector3(0, 1, 0));
 	Matrix4 shadowProjMatrix = Matrix::Perspective(100.0f, 500.0f, 1, 45.0f);
@@ -221,9 +221,9 @@ void GameTechOpenGLRenderer::ShadowMapPass() {
 
 	shadowMatrix = biasMatrix * mvMatrix; //we'll use this one later on
 
-	for (const auto&i : activeOpaqueObjects) {
+	for (const auto& i : activeOpaqueObjects) {
 		Matrix4 modelMatrix = (*i).GetTransform().GetMatrix();
-		Matrix4 mvpMatrix	= mvMatrix * modelMatrix;
+		Matrix4 mvpMatrix = mvMatrix * modelMatrix;
 		glUniformMatrix4fv(mvpLocation, 1, false, (float*)&mvpMatrix);
 
 		if (!(*i).GetSkeleton().empty()) {
@@ -239,7 +239,8 @@ void GameTechOpenGLRenderer::ShadowMapPass() {
 	}
 	for (const auto& i : activeGLTFObjects) {
 		Matrix4 modelMatrix = (*i).GetTransform().GetMatrix();
-		Matrix4 mvpMatrix = mvMatrix * modelMatrix;
+		Matrix4 offset = Matrix::Translation((*i).GetDrawOffset());
+		Matrix4 mvpMatrix = mvMatrix * modelMatrix * offset;
 		glUniformMatrix4fv(mvpLocation, 1, false, (float*)&mvpMatrix);
 
 		RenderGLTFObject(this, i);
@@ -265,7 +266,7 @@ void GameTechOpenGLRenderer::SkyboxPass() {
 
 	int projLocation = glGetUniformLocation(skyboxShader->GetProgramID(), "projMatrix");
 	int viewLocation = glGetUniformLocation(skyboxShader->GetProgramID(), "viewMatrix");
-	int texLocation  = glGetUniformLocation(skyboxShader->GetProgramID(), "cubeTex");
+	int texLocation = glGetUniformLocation(skyboxShader->GetProgramID(), "cubeTex");
 
 	glUniformMatrix4fv(projLocation, 1, false, (float*)&projMatrix);
 	glUniformMatrix4fv(viewLocation, 1, false, (float*)&viewMatrix);
@@ -293,8 +294,8 @@ void GameTechOpenGLRenderer::RenderGLTFObject(GameTechOpenGLRenderer* renderer, 
 				OGLMesh* m = (OGLMesh*)s->meshes[node.meshID].get();
 				//Absolutely fantastic...
 				Matrix4 modelMat = o->GetTransform().GetMatrix() * node.worldMatrix;
-
-				renderer->SendUniform("modelMatrix", modelMat);
+				Matrix4 offset = Matrix::Translation(o->GetDrawOffset());
+				renderer->SendUniform("modelMatrix", modelMat * offset);
 
 				renderer->BindMesh(*m);
 				int layerCount = m->GetSubMeshCount();
@@ -333,7 +334,7 @@ void GameTechOpenGLRenderer::RenderOpaqueObject(GameTechOpenGLRenderer* renderer
 	else {
 		for (int i = 0; i < layerCount; ++i) {
 			if (mat.meshLayers[i].diffuseTex) {
-				renderer->BindTextureToShader(*(OGLTexture*)mat.meshLayers[i].diffuseTex, "mainTex", 0);	
+				renderer->BindTextureToShader(*(OGLTexture*)mat.meshLayers[i].diffuseTex, "mainTex", 0);
 			}
 			renderer->SendUniform("hasTexture", mat.meshLayers[i].diffuseTex ? 1 : 0);
 			renderer->DrawBoundMesh(i);
@@ -443,6 +444,9 @@ void GameTechOpenGLRenderer::SceneDrawPass(const std::vector<const RenderObject*
 		}
 
 		Matrix4 modelMatrix = (*i).GetTransform().GetMatrix();
+		Matrix4 offset = Matrix::Translation((*i).GetDrawOffset());
+		modelMatrix = modelMatrix * offset;
+
 		glUniformMatrix4fv(modelLocation, 1, false, (float*)&modelMatrix);
 
 		Matrix4 fullShadowMat = shadowMatrix * modelMatrix;
@@ -492,8 +496,8 @@ void GameTechOpenGLRenderer::DebugLinePass() {
 	float screenAspect = (float)windowSize.x / (float)windowSize.y;
 	Matrix4 viewMatrix = gameWorld.GetMainCamera().BuildViewMatrix();
 	Matrix4 projMatrix = gameWorld.GetMainCamera().BuildProjectionMatrix(screenAspect);
-	
-	Matrix4 viewProj  = projMatrix * viewMatrix;
+
+	Matrix4 viewProj = projMatrix * viewMatrix;
 
 	BindShader(*debugShader);
 	int matSlot = glGetUniformLocation(debugShader->GetProgramID(), "viewProjMatrix");
@@ -510,7 +514,7 @@ void GameTechOpenGLRenderer::DebugLinePass() {
 
 	glBindBuffer(GL_ARRAY_BUFFER, lineVertVBO);
 	glBufferSubData(GL_ARRAY_BUFFER, 0, frameLineCount * sizeof(Debug::DebugLineEntry), lines.data());
-	
+
 
 	glBindVertexArray(lineVAO);
 	glDrawArrays(GL_LINES, 0, frameLineCount);
@@ -532,7 +536,7 @@ void GameTechOpenGLRenderer::DebugTextPass() {
 		glBindTexture(GL_TEXTURE_2D, t->GetObjectID());
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-		glBindTexture(GL_TEXTURE_2D, 0);	
+		glBindTexture(GL_TEXTURE_2D, 0);
 		BindTextureToShader(*t, "mainTex", 0);
 	}
 	Matrix4 proj = Matrix::Orthographic(0.0f, 100.0f, 100.0f, 0.0f, -1.0f, 1.0f);

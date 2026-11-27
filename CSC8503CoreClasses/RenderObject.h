@@ -21,12 +21,12 @@ namespace NCL {
 
 		struct GameTechMaterial
 		{
-			MaterialType	type	= MaterialType::Opaque;
-			Texture* diffuseTex		= nullptr;
-			Texture* bumpTex		= nullptr;
-//Quick hack for multi layer materials!
-//If this isn't empty, the renderer will source all of its textures from here...
-			std::vector< GameTechMaterial> meshLayers; 
+			MaterialType	type = MaterialType::Opaque;
+			Texture* diffuseTex = nullptr;
+			Texture* bumpTex = nullptr;
+			//Quick hack for multi layer materials!
+			//If this isn't empty, the renderer will source all of its textures from here...
+			std::vector< GameTechMaterial> meshLayers;
 		};
 
 		class RenderObject
@@ -53,7 +53,7 @@ namespace NCL {
 				return material;
 			}
 
-			Mesh*	GetMesh() const {
+			Mesh* GetMesh() const {
 				return mesh;
 			}
 
@@ -82,18 +82,28 @@ namespace NCL {
 				return skeleton;
 			}
 
+			Vector3 GetDrawOffset() const {
+				return drawOffset;
+			}
+
+			void SetDrawOffset(Vector3 offset) {
+				drawOffset = offset;
+			}
+
 		protected:
-			Transform&			transform;
+			Transform& transform;
 			GameTechMaterial	material;
-			Mesh*				mesh;
-			Buffer*				buffer;
-	
+			Mesh* mesh;
+			Buffer* buffer;
+
 			Vector4				colour;
-			MeshAnimation*		anim;
+			MeshAnimation* anim;
+
+			Vector3				drawOffset;
 
 			std::vector<Matrix4> skeleton;
-			float	animTime		= 0.0f;
-			int currentAnimFrame	= 0;
+			float	animTime = 0.0f;
+			int currentAnimFrame = 0;
 		};
 	}
 }
