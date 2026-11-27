@@ -67,7 +67,7 @@ int realHZ		= idealHZ;
 float realDT	= idealDT;
 
 void PhysicsSystem::Update(float dt) {	
-	return;
+	//return;
 	//if (Window::GetKeyboard()->KeyPressed(KeyboardKeys::B)) {
 	//	useBroadPhase = !useBroadPhase;
 	//	std::cout << "Setting broadphase to " << useBroadPhase << std::endl;
@@ -238,6 +238,38 @@ based on any forces that have been accumulated in the objects during
 the course of the previous game frame.
 */
 void PhysicsSystem::IntegrateAccel(float dt) {
+	std::vector<GameObject*>::const_iterator first;
+	std::vector<GameObject*>::const_iterator last;
+	gameWorld.GetObjectIterators(first, last);
+
+	for (auto i = first; i != last; ++i)
+	{
+		PhysicsObject* object = (*i)->GetPhysicsObject();
+		
+		if (object == nullptr) continue;
+
+		float inverseMass = object->GetInverseMass();
+
+		Vector3 linearVelocity = object->GetLinearVelocity();
+		Vector3 force = object->GetForce();
+		Vector3 accel = force * inverseMass;
+
+		if (applyGravity && inverseMass > 0) 
+			accel += gravity;
+
+		linearVelocity += accel * dt; //Integrate acceleration
+		object->SetLinearVelocity(linearVelocity);
+
+		Vector3 torque = object->GetTorque();
+		Vector3 angVelocity = object->GetAngularVelocity();
+
+		object->UpdateInertiaTensor();
+
+		Vector3 angAcceleration = object->GetInertiaTensor() * torque;
+
+		angVelocity += angAcceleration * dt;
+		object->SetAngularVelocity(angVelocity);
+	}
 
 }
 
@@ -248,7 +280,39 @@ throughout a physics update, to slowly move the objects through
 the world, looking for collisions.
 */
 void PhysicsSystem::IntegrateVelocity(float dt) {
+	std::vector<GameObject*>::const_iterator first;
+	std::vector<GameObject*>::const_iterator last;
+	gameWorld.GetObjectIterators(first, last);
+	float frameLinearDamping = 1.0f - (0.4f * dt);
 
+	for (auto i = first; i != last; ++i)
+	{
+		PhysicsObject* object = (*i)->GetPhysicsObject();
+		if (object == nullptr) continue;
+
+		Transform& transform = (*i)->GetTransform();
+
+		Vector3 position = transform.GetPosition();
+		Vector3 linearVelocity = object->GetLinearVelocity();
+		position += linearVelocity * dt;
+		transform.SetPosition(position);
+
+		//linearDamping is the resistance that dissipate the forces, like air resistance (in most games its a value, so we dont need to calculate all ressitances
+		linearVelocity = linearVelocity * frameLinearDamping; 
+		object->SetLinearVelocity(linearVelocity);
+
+		Quaternion orientation = transform.GetOrientation();
+		Vector3 angVelocity = object->GetAngularVelocity();
+
+		orientation = orientation + (Quaternion(angVelocity * dt * 0.5f, 0.0f) * orientation);
+		orientation.Normalise();
+
+		transform.SetOrientation(orientation);
+
+		float frameAngularDamping = 1.0f - (0.4f * dt);
+		angVelocity = angVelocity * frameAngularDamping;
+		object->SetAngularVelocity(angVelocity);
+	}
 }
 
 /*

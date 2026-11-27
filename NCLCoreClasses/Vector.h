@@ -100,7 +100,7 @@ namespace NCL::Maths {
             return ((T*)this)[i];
         }
 
-        VectorTemplate<T, 3> operator*(float f) const
+       /* VectorTemplate<T, 3> operator*(float f) const
         {
             VectorTemplate<T, 3> vec;
             for (int i = 0; i < 3; ++i)
@@ -108,7 +108,7 @@ namespace NCL::Maths {
                 vec[i] = ((T*)this)[i] * f;
             }
             return vec;
-        }
+        }*/
     };
 
     template <typename T>
