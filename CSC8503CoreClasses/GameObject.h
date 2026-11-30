@@ -31,6 +31,10 @@ namespace NCL {
 				return transform;
 			}
 
+			const Transform& GetConstTransform() {
+				return transform;
+			}
+
 			RenderObject* GetRenderObject() const {
 				return renderObject;
 			}
