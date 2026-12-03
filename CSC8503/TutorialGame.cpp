@@ -121,6 +121,11 @@ void TutorialGame::UpdateGame(float dt) {
 		world.GetMainCamera().SetYaw(angles.y);
 	}
 
+	if (testStateObject)
+	{
+		testStateObject->Update(dt);
+	}
+
 	UpdateKeys();
 
 	if (useGravity) {
@@ -303,6 +308,7 @@ void TutorialGame::InitWorld() {
 	physics.Clear();
 
 	InitMixedGridWorld(10, 10, 3.5f, 3.5f);
+	BridgeConstraintTest();
 
 	InitGameExamples();	
 	InitDefaultFloor();	
@@ -489,12 +495,41 @@ GameObject* TutorialGame::AddEnemyVehicleToWorld(const Vector3& position) {
 	return character;
 }
 
+StateGameObject* TutorialGame::AddStateObjectToWorld(const Vector3& position)
+{
+	float meshSize = 2.5f;
+	float inverseMass = 0.5f;
+
+	StateGameObject* character = new StateGameObject();
+
+	AABBVolume* volume = new AABBVolume(Vector3(0.3f, 0.9f, 0.3f) * meshSize);
+	character->SetBoundingVolume(volume);
+
+	character->GetTransform()
+		.SetScale(Vector3(meshSize, meshSize, meshSize))
+		.SetPosition(position);
+
+	character->SetRenderObject(new GLTFRenderObject(character->GetTransform(), playerChar));
+
+	character->SetPhysicsObject(new PhysicsObject(character->GetTransform(), character->GetBoundingVolume()));
+
+	character->GetRenderObject()->SetAnimation(*playerChar.animations[0]);
+
+	character->GetPhysicsObject()->SetInverseMass(inverseMass);
+	character->GetPhysicsObject()->InitSphereInertia();
+
+	world.AddGameObject(character);
+
+	return character;
+}
+
 void TutorialGame::InitDefaultFloor() {
 	AddFloorToWorld(Vector3(0, -20, 0));
 }
 
 void TutorialGame::InitGameExamples() {
-	AddPlayerToWorld(Vector3(0, 5, 0));
+	//AddPlayerToWorld(Vector3(0, 5, 0));
+	testStateObject = AddStateObjectToWorld(Vector3(0, 5, 0));
 	AddPlayerVehicleToWorld(Vector3(15, 5, 0));
 
 	AddEnemyToWorld(Vector3(30, 5, 0));
@@ -583,6 +618,34 @@ void TutorialGame::InitCubeGridWorld(int numRows, int numCols, float rowSpacing,
 			AddCubeToWorld(position, cubeDims, 1.0f);
 		}
 	}
+}
+
+void TutorialGame::BridgeConstraintTest()
+{
+	Vector3 cubeSize = Vector3(4, 4, 4);
+
+	float invCubeMass = 5.0f;
+	int numLinks = 10;
+	float maxDistance = 30.0f;
+	float cubeDistance = 20.0f;
+
+	Vector3 startPos = Vector3(50, 50, 50);
+
+	GameObject* start = AddCubeToWorld(startPos + Vector3(0, 0, 0), cubeSize, 0);
+	GameObject* end = AddCubeToWorld(startPos + Vector3((numLinks + 2) * cubeDistance, 0, 0), cubeSize, 0);
+
+	GameObject* previous = start;
+
+	for (int i = 0; i < numLinks; i++)
+	{
+		GameObject* block = AddCubeToWorld(startPos + Vector3((i + 1) * cubeDistance, 0, 0), cubeSize, invCubeMass);
+		PositionConstraint* constraint = new PositionConstraint(previous, block, maxDistance);
+		world.AddConstraint(constraint);
+		previous = block;
+	}
+
+	PositionConstraint* constraint = new PositionConstraint(previous, end, maxDistance);
+	world.AddConstraint(constraint);
 }
 
 /*

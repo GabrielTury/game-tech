@@ -2,32 +2,27 @@
 
 namespace NCL {
 	namespace CSC8503 {
-		using StateUpdateFunction		= std::function<void(float, bool)>;
-		using StateTransitionFunction	= std::function<bool()>;
+		class State;
+		class StateTransition;
+
+		typedef std::multimap<State*, StateTransition*> TransitionContainer;
+		typedef TransitionContainer::iterator TransitionIterator;
 
 		class StateMachine	{
 		public:
 			StateMachine();
 			virtual ~StateMachine(); //made it virtual!
 
-			int  AddState(StateUpdateFunction s);
+			void  AddState(State* s);
 
-			void AddTransition(int sourceState, int destState, StateTransitionFunction func);
+			void AddTransition(StateTransition* t);
 
 			virtual void Update(float dt); //made it virtual!
 
 		protected:
-			int activeState = -1;
-			bool newState = false;
-
-			std::vector<StateUpdateFunction> allStates;
-
-			struct Transition {
-				int destState;
-				StateTransitionFunction testFunc;
-			};
-
-			std::multimap<int, Transition> stateTransitions;
+			State* activeState;
+			std::vector<State*> allStates;
+			TransitionContainer allTransitions;
 		};
 	}
 }

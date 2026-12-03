@@ -1,42 +1,47 @@
 #include "StateMachine.h"
+#include "State.hpp"
+#include "StateTransition.h"
 
 using namespace NCL;
 using namespace CSC8503;
 
 StateMachine::StateMachine()	{
+	activeState = nullptr;
 }
 
 StateMachine::~StateMachine()	{
+	for (auto& i : allStates)
+		delete i;
+
+	for (auto& i : allTransitions)
+		delete i.second;
 }
 
-int StateMachine::AddState(StateUpdateFunction s) {
+void StateMachine::AddState(State* s) {
 	allStates.emplace_back(s);
-	if (activeState == -1) {
-		activeState = allStates.size() - 1;
-		newState = true;
+	if (activeState == nullptr) {
+		activeState = s;
 	}
-	return allStates.size() - 1;
 }
 
-void StateMachine::AddTransition(int sourceState, int destState, StateTransitionFunction func) {
-	Transition transition;
-	transition.destState	= destState;
-	transition.testFunc		= func;
-	stateTransitions.insert(std::make_pair(sourceState, transition));
+void StateMachine::AddTransition(StateTransition* t) {
+	allTransitions.insert(std::make_pair(t->GetSourceState(), t));
 }
 
 void StateMachine::Update(float dt) {
-	if (activeState != -1) {
-		allStates[activeState](dt, newState);
-		newState = false;
-	}
-
-	auto range = stateTransitions.equal_range(activeState);
-
-	for (auto& i = range.first; i != range.second; ++i) {
-		if (i->second.testFunc()) {
-			activeState = i->second.destState;
-			newState = true;
+	if (activeState) 
+	{
+		activeState->Update(dt);
+		std::pair<TransitionIterator, TransitionIterator> range = allTransitions.equal_range(activeState);
+		
+		for (auto& i = range.first; i != range.second; i++)
+		{
+			if (i->second->CanTransition())
+			{
+				State* newState = i->second->GetDestinationState();
+				activeState = newState;
+			}
 		}
 	}
+
 }
