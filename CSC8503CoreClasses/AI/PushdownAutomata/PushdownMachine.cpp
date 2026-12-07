@@ -6,6 +6,9 @@ using namespace NCL::CSC8503;
 PushdownMachine::PushdownMachine(PushdownState* initialState)
 {
 	this->initialState = initialState;
+	stateStack.push(this->initialState);
+	activeState = this->initialState;
+	activeState->OnAwake();
 }
 
 PushdownMachine::~PushdownMachine()
