@@ -327,6 +327,43 @@ bool CollisionDetection::AABBSphereIntersection(const AABBVolume& volumeA, const
 
 bool  CollisionDetection::OBBSphereIntersection(const OBBVolume& volumeA, const Transform& worldTransformA,
 	const SphereVolume& volumeB, const Transform& worldTransformB, CollisionInfo& collisionInfo) {
+	Vector3 centreA = worldTransformA.GetPosition();
+	Vector3 sphereCentre = worldTransformB.GetPosition();
+
+	Vector3 halfA = volumeA.GetHalfDimensions();
+
+	Matrix3 rotationA = Quaternion::RotationMatrix<Matrix3>(worldTransformA.GetOrientation());
+
+	Vector3 axes[3] = { rotationA * Vector3(1, 0, 0), rotationA * Vector3(0, 1, 0), rotationA * Vector3(0, 0, 1) };//Stores local axis for the object
+
+	Vector3 delta = sphereCentre - centreA; //Vector from A->B
+
+	Vector3 closestPoint = centreA;
+
+	for (int dimension = 0; dimension < 3; dimension++)
+	{
+		Vector3 axis = axes[dimension];
+		float axisDist = Vector::Dot(delta, axis);
+
+		float halfDimension = halfA[dimension];
+		axisDist = (axisDist >= halfDimension) ? halfDimension : (axisDist <= -halfDimension) ? -halfDimension : axisDist;
+		
+		closestPoint += axis * axisDist;
+	}
+
+	Vector3 localPoint = sphereCentre - closestPoint;
+	float distance = Vector::Length(localPoint);
+	
+	if (distance < volumeB.GetRadius()) {
+		Vector3 collisionNormal = Vector::Normalise(localPoint);
+		float penetration = volumeB.GetRadius() - distance;
+
+		Vector3 localA = closestPoint - centreA;
+		Vector3 localB = -collisionNormal * volumeB.GetRadius();
+
+		collisionInfo.AddContactPoint(localA, localB, collisionNormal, penetration);
+		return true;
+	}
 	return false;
 }
 
@@ -343,8 +380,211 @@ bool CollisionDetection::SphereCapsuleIntersection(
 }
 
 bool CollisionDetection::OBBIntersection(const OBBVolume& volumeA, const Transform& worldTransformA,
-	const OBBVolume& volumeB, const Transform& worldTransformB, CollisionInfo& collisionInfo) {
-	return false;
+	const OBBVolume& volumeB, const Transform& worldTransformB, CollisionInfo& collisionInfo) 
+{
+
+	Vector3 centreA = worldTransformA.GetPosition();
+	Vector3 centreB = worldTransformB.GetPosition();
+
+	Vector3 halfA = volumeA.GetHalfDimensions();
+	Vector3 halfB = volumeB.GetHalfDimensions();
+
+	Matrix3 rotationA = Quaternion::RotationMatrix<Matrix3>(worldTransformA.GetOrientation());
+	Matrix3 rotationB = Quaternion::RotationMatrix<Matrix3>(worldTransformB.GetOrientation());
+
+	Vector3 axesA[3] = { rotationA * Vector3(1, 0, 0), rotationA * Vector3(0, 1, 0), rotationA * Vector3(0, 0, 1) };//Stores local axis for the object
+	Vector3 axesB[3] = { rotationB * Vector3(1, 0, 0), rotationB * Vector3(0, 1, 0), rotationB * Vector3(0, 0, 1) };//Stores local axis for the object
+
+	Vector3 delta = centreB - centreA; //Vector from A->B
+
+	float	bestScore = FLT_MAX;
+	float	penetration = 0.0f;
+	int		bestIndex = -1;
+	Vector3 normal;
+
+	for (int index = 0; index < 15; ++index) {
+		Vector3 axis;
+		if (index < 3) {
+			axis = axesA[index]; //volume A normals axis
+		}
+		else if (index < 6) {
+			axis = axesB[index - 3]; //volume B normals axis
+		}
+		else {
+			axis = Vector::Cross(axesA[(index - 6) / 3], axesB[(index - 6) % 3]); //AB edges
+		}
+
+		float length = Vector::Length(axis);
+		if (length < 0.001f) {
+			continue; // the two edges are parallel, so there is no new direction to test
+		}
+		axis = Vector::Normalise(axis);
+
+		//How far each projection goes in each axis
+		float radiusA = 0.0f;
+		float radiusB = 0.0f;
+		for (int i = 0; i < 3; ++i) {
+			radiusA += fabsf(Vector::Dot(axesA[i], axis)) * halfA[i]; //fabs = float absolute
+			radiusB += fabsf(Vector::Dot(axesB[i], axis)) * halfB[i];
+		}
+
+		float distance = Vector::Dot(delta, axis);//Dot produtct projects the Vector between the two centres to the corresponding axis, getting how distant they are in that axis
+		float overlap = radiusA + radiusB - fabsf(distance);
+
+		if (overlap <= 0.0f) {
+			return false; //means 1 axis is not overlapping, therefore there is no collision
+		}
+
+		// Slightly prefer face axes, so resting boxes don't flicker between contact types //@AI suggestion
+		float score = index < 6 ? overlap : overlap * 1.05f + 0.001f;
+
+		if (score < bestScore) {
+			bestScore = score;
+			penetration = overlap;
+			bestIndex = index;
+			normal = distance < 0.0f ? -axis : axis; // always points A -> B
+		}
+	}
+
+	// ---------- 3. Find the contact point ----------
+	Vector3 onA;
+	Vector3 onB;
+
+	if (bestIndex < 6) { // a face is involved
+		// The 'reference' box owns the face, the 'incident' box is pushing into it
+		bool aIsReference = bestIndex < 3;
+		int refAxis = bestIndex % 3;
+
+		Vector3 refCentre = aIsReference ? centreA : centreB;
+		Vector3 refHalf = aIsReference ? halfA : halfB;
+		const Vector3* refAxes = aIsReference ? axesA : axesB;
+
+		Vector3 incCentre = aIsReference ? centreB : centreA;
+		Vector3 incHalf = aIsReference ? halfB : halfA;
+		const Vector3* incAxes = aIsReference ? axesB : axesA;
+
+		Vector3 refNormal = aIsReference ? normal : -normal; // out of ref, towards inc
+
+		// 3a. Incident face: the face of 'inc' that most directly opposes refNormal
+		int k = 0;
+		for (int i = 1; i < 3; ++i) {
+			if (fabsf(Vector::Dot(incAxes[i], refNormal)) > fabsf(Vector::Dot(incAxes[k], refNormal))) {
+				k = i;
+			}
+		}
+		float sign = Vector::Dot(incAxes[k], refNormal) > 0.0f ? -1.0f : 1.0f;
+
+		int u = (k + 1) % 3;
+		int v = (k + 2) % 3;
+		Vector3 faceCentre = incCentre + incAxes[k] * (sign * incHalf[k]);
+		Vector3 U = incAxes[u] * incHalf[u];
+		Vector3 V = incAxes[v] * incHalf[v];
+
+		std::vector<Vector3> polygon = {
+			faceCentre + U + V, faceCentre - U + V,
+			faceCentre - U - V, faceCentre + U - V
+		};
+
+		// 3b. Clip it against the 4 side planes of the reference face
+		for (int plane = 0; plane < 4; ++plane) {
+			int t = (refAxis + 1 + plane / 2) % 3;
+			Vector3 side = plane % 2 == 0 ? refAxes[t] : -refAxes[t];
+			float limit = Vector::Dot(side, refCentre) + refHalf[t];
+
+			std::vector<Vector3> clipped;
+			for (size_t i = 0; i < polygon.size(); ++i) {
+				Vector3 start = polygon[i];
+				Vector3 end = polygon[(i + 1) % polygon.size()];
+
+				float startDist = Vector::Dot(side, start) - limit; // <= 0 means inside
+				float endDist = Vector::Dot(side, end) - limit;
+
+				if (startDist <= 0.0f) {
+					clipped.push_back(start);
+				}
+				if ((startDist <= 0.0f) != (endDist <= 0.0f)) { // edge crosses the plane
+					float s = startDist / (startDist - endDist);
+					clipped.push_back(start + (end - start) * s);
+				}
+			}
+			polygon = clipped;
+		}
+
+		// 3c. Average the points that are below the reference face
+		float faceOffset = Vector::Dot(refNormal, refCentre) + refHalf[refAxis];
+
+		Vector3 pointSum;
+		float depthSum = 0.0f;
+		int count = 0;
+
+		for (const Vector3& p : polygon) {
+			float depth = faceOffset - Vector::Dot(refNormal, p);
+			if (depth >= 0.0f) {
+				pointSum = pointSum + p;
+				depthSum += depth;
+				count++;
+			}
+		}
+
+		Vector3 onRef;
+		Vector3 onInc;
+		if (count > 0) {
+			onInc = pointSum * (1.0f / count);
+			onRef = onInc + refNormal * (depthSum / count);
+		}
+		else { // rare numerical case: fall back to the deepest corner of 'inc'
+			onInc = incCentre;
+			for (int i = 0; i < 3; ++i) {
+				float s = Vector::Dot(incAxes[i], refNormal) > 0.0f ? -1.0f : 1.0f;
+				onInc = onInc + incAxes[i] * (s * incHalf[i]);
+			}
+			onRef = onInc + refNormal * penetration;
+		}
+
+		onA = aIsReference ? onRef : onInc;
+		onB = aIsReference ? onInc : onRef;
+	}
+	else { // edge against edge
+		int i = (bestIndex - 6) / 3; // edge direction on A
+		int j = (bestIndex - 6) % 3; // edge direction on B
+
+		// Midpoint of the edge on each box that is closest to the other box
+		Vector3 pA = centreA;
+		Vector3 pB = centreB;
+		for (int k = 0; k < 3; ++k) {
+			if (k != i) {
+				float s = Vector::Dot(axesA[k], normal) > 0.0f ? 1.0f : -1.0f;
+				pA = pA + axesA[k] * (s * halfA[k]);
+			}
+			if (k != j) {
+				float s = Vector::Dot(axesB[k], normal) > 0.0f ? -1.0f : 1.0f;
+				pB = pB + axesB[k] * (s * halfB[k]);
+			}
+		}
+
+		// Closest points between the lines pA + s*dA and pB + t*dB
+		Vector3 dA = axesA[i];
+		Vector3 dB = axesB[j];
+		Vector3 r = pA - pB;
+
+		float e = Vector::Dot(dA, dB);
+		float c = Vector::Dot(dA, r);
+		float f = Vector::Dot(dB, r);
+
+		float s = (e * f - c) / (1.0f - e * e); // parallel edges were skipped earlier
+		float t = f + e * s;
+
+		// Stay on the actual edges
+		s = fmaxf(-halfA[i], fminf(s, halfA[i]));
+		t = fmaxf(-halfB[j], fminf(t, halfB[j]));
+
+		onA = pA + dA * s;
+		onB = pB + dB * t;
+	}
+
+	// Offsets from each object's centre (world orientation), like SphereIntersection
+	collisionInfo.AddContactPoint(onA - centreA, onB - centreB, normal, penetration);
+	return true;
 }
 
 Matrix4 GenerateInverseView(const Camera &c) {
