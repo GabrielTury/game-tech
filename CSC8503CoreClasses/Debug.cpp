@@ -3,6 +3,7 @@ using namespace NCL;
 
 std::vector<Debug::DebugStringEntry>	Debug::stringEntries;
 std::vector<Debug::DebugLineEntry>		Debug::lineEntries;
+std::vector<Debug::DebugTexEntry> Debug::texEntries;
 
 SimpleFont* Debug::debugFont = nullptr;
 
@@ -72,6 +73,19 @@ void Debug::UpdateRenderables(float dt) {
 	}
 	lineEntries.resize(lineEntries.size() - trim);
 	stringEntries.clear();
+	texEntries.clear();
+}
+
+void NCL::Debug::DrawTexture(const Texture& t, const Vector2 pos, const Vector2& scale, const Vector4& colour)
+{
+	DebugTexEntry newEntry;
+
+	newEntry.t = &t;
+	newEntry.position = pos;
+	newEntry.scale = scale;
+	newEntry.colour = colour;
+
+	texEntries.push_back(newEntry);
 }
 
 SimpleFont* Debug::GetDebugFont() {
@@ -88,4 +102,9 @@ const std::vector<Debug::DebugStringEntry>& Debug::GetDebugStrings() {
 
 const std::vector<Debug::DebugLineEntry>& Debug::GetDebugLines() {
 	return lineEntries;
+}
+
+const std::vector<Debug::DebugTexEntry>& NCL::Debug::GetDebugTex()
+{
+	return texEntries;
 }
