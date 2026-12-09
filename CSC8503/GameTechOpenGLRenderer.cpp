@@ -67,6 +67,9 @@ GameTechOpenGLRenderer::GameTechOpenGLRenderer(GameWorld& world) : OGLRenderer(*
 	skyboxMesh->SetVertexIndices({ 0,1,2,2,3,0 });
 	skyboxMesh->UploadToGPU();
 
+	debugCubeMesh = (OGLMesh*)LoadMesh("cube.msh");
+	debugSphereMesh = (OGLMesh*)LoadMesh("Sphere.msh");
+
 	LoadSkybox();
 
 	glGenVertexArrays(1, &lineVAO);
@@ -90,6 +93,8 @@ GameTechOpenGLRenderer::GameTechOpenGLRenderer(GameWorld& world) : OGLRenderer(*
 GameTechOpenGLRenderer::~GameTechOpenGLRenderer() {
 	glDeleteTextures(1, &shadowTex);
 	glDeleteFramebuffers(1, &shadowFBO);
+	delete debugCubeMesh;
+	delete debugSphereMesh;
 }
 
 bool GameTechOpenGLRenderer::LoadGLTF(const std::string& filename, NCL::Rendering::GLTFScene& intoScene) {
@@ -162,7 +167,9 @@ void GameTechOpenGLRenderer::RenderFrame() {
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	DebugLinePass();
 	DebugTextPass();
-	DebugTextPass();
+	DebugTexturePass();
+	DebugCubePass();
+	DebugSpherePass();
 	glDisable(GL_BLEND);
 	glEnable(GL_DEPTH_TEST);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -628,6 +635,92 @@ void GameTechOpenGLRenderer::DebugTexturePass()
 	}
 
 	glUniform1i(useColourSlot, 0);
+}
+
+void GameTechOpenGLRenderer::DebugCubePass()
+{
+	const std::vector<Debug::DebugCubeEntry>& cubes = Debug::GetDebugCubes();
+	if (cubes.empty()) {
+		return;
+	}
+
+	float screenAspect = (float)windowSize.x / (float)windowSize.y;
+	Matrix4 viewMatrix = gameWorld.GetMainCamera().BuildViewMatrix();
+	Matrix4 projMatrix = gameWorld.GetMainCamera().BuildProjectionMatrix(screenAspect);
+
+	Matrix4 viewProj = projMatrix * viewMatrix;
+
+	BindShader(*debugShader);
+	GLint mvpSlot = glGetUniformLocation(debugShader->GetProgramID(), "viewProjMatrix");
+	GLint texSlot = glGetUniformLocation(debugShader->GetProgramID(), "useTexture");
+	GLint useColourSlot = glGetUniformLocation(debugShader->GetProgramID(), "useColour");
+	GLint colourSlot = glGetUniformLocation(debugShader->GetProgramID(), "texColour");
+
+	glUniform1i(texSlot, 0);
+	glUniform1i(useColourSlot, 1);
+
+	glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+	BindMesh(*debugCubeMesh);
+
+	for (const Debug::DebugCubeEntry& c : cubes)
+	{
+		Matrix4 model =
+			Matrix::Translation(c.center) *
+			Quaternion::RotationMatrix<Matrix4>(c.orientation) *
+			Matrix::Scale(c.halfSizes * 2.0f);
+
+		Matrix4 mvp = viewProj * model;
+		glUniformMatrix4fv(mvpSlot, 1, false, (float*)mvp.array);
+		glUniform4fv(colourSlot, 1, c.colour.array);
+
+		DrawBoundMesh();
+
+	}
+	glUniform1i(useColourSlot, 0);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+}
+
+void GameTechOpenGLRenderer::DebugSpherePass()
+{
+	const std::vector<Debug::DebugSphereEntry>& spheres = Debug::GetDebugSpheres();
+	if (spheres.empty()) {
+		return;
+	}
+
+	float screenAspect = (float)windowSize.x / (float)windowSize.y;
+	Matrix4 viewMatrix = gameWorld.GetMainCamera().BuildViewMatrix();
+	Matrix4 projMatrix = gameWorld.GetMainCamera().BuildProjectionMatrix(screenAspect);
+
+	Matrix4 viewProj = projMatrix * viewMatrix;
+
+	BindShader(*debugShader);
+	GLint mvpSlot = glGetUniformLocation(debugShader->GetProgramID(), "viewProjMatrix");
+	GLint texSlot = glGetUniformLocation(debugShader->GetProgramID(), "useTexture");
+	GLint useColourSlot = glGetUniformLocation(debugShader->GetProgramID(), "useColour");
+	GLint colourSlot = glGetUniformLocation(debugShader->GetProgramID(), "texColour");
+
+	glUniform1i(texSlot, 0);
+	glUniform1i(useColourSlot, 1);
+
+	glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+	BindMesh(*debugSphereMesh);
+
+	for (const Debug::DebugSphereEntry& s : spheres)
+	{
+		Matrix4 model =
+			Matrix::Translation(s.center) *
+			Quaternion::RotationMatrix<Matrix4>(Quaternion()) *
+			Matrix::Scale(Vector3(1,1,1) * s.radius);
+
+		Matrix4 mvp = viewProj * model;
+		glUniformMatrix4fv(mvpSlot, 1, false, (float*)mvp.array);
+		glUniform4fv(colourSlot, 1, s.colour.array);
+
+		DrawBoundMesh();
+
+	}
+	glUniform1i(useColourSlot, 0);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 }
 
 Texture* GameTechOpenGLRenderer::LoadTexture(const std::string& name) {

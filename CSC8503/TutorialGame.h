@@ -37,6 +37,8 @@ namespace NCL {
 			void InitCubeGridWorld(int numRows, int numCols, float rowSpacing, float colSpacing, const Vector3& cubeDims);
 			void BridgeConstraintTest();
 
+			void DebugDrawCollisionVolumes();
+
 			void ObjectTest();
 
 			void InitDefaultFloor();

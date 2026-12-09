@@ -35,6 +35,8 @@ namespace NCL {
 			void DebugLinePass();
 			void DebugTextPass();
 			void DebugTexturePass();
+			void DebugCubePass();
+			void DebugSpherePass();
 
 			void RenderFrame()	override;
 
@@ -77,6 +79,8 @@ namespace NCL {
 			GLuint		shadowFBO;
 			Matrix4     shadowMatrix;
 
+			OGLMesh* debugCubeMesh;
+			OGLMesh* debugSphereMesh;
 
 			OGLMesh* debugTexMesh;
 

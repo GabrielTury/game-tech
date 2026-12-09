@@ -164,6 +164,43 @@ void TutorialGame::UpdateGame(float dt) {
 	SelectObject();
 	MoveSelectedObject();
 }
+
+void TutorialGame::DebugDrawCollisionVolumes()
+{
+	world.OperateOnContents([](GameObject* o)
+		{
+			const CollisionVolume* volume = o->GetBoundingVolume();
+			if (!volume) return;
+
+			const Transform& t = o->GetTransform();
+
+			switch (volume->type)
+			{
+			case VolumeType::AABB:
+			{
+				const AABBVolume* aabb = static_cast<const AABBVolume*>(volume);
+
+				Debug::DrawCube(t.GetPosition(), aabb->GetHalfDimensions(), Quaternion(), Debug::GREEN);
+				break;
+			}
+			case VolumeType::OBB:
+			{
+				const OBBVolume* obb = static_cast<const OBBVolume*>(volume);
+
+				Debug::DrawCube(t.GetPosition(), obb->GetHalfDimensions(), t.GetOrientation(), Debug::GREEN);
+				break;
+			}
+			case VolumeType::Sphere:
+			{
+				const SphereVolume* sphere = static_cast<const SphereVolume*>(volume);
+				Debug::DrawSphere(t.GetPosition(), sphere->GetRadius());
+				break;
+			}
+			default:
+				break;
+			}
+		});
+}
 /*
 This is called after the game + physics have ran, but BEFORE rendering occurs
 
@@ -186,6 +223,11 @@ void TutorialGame::PostPhysicsUpdate() {
 		world.GetMainCamera().SetPosition(camPos);
 		world.GetMainCamera().SetPitch(angles.x);
 		world.GetMainCamera().SetYaw(angles.y);
+	}
+
+	if (debugMode)
+	{
+		DebugDrawCollisionVolumes();
 	}
 }
 

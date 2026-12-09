@@ -4,6 +4,8 @@ using namespace NCL;
 std::vector<Debug::DebugStringEntry>	Debug::stringEntries;
 std::vector<Debug::DebugLineEntry>		Debug::lineEntries;
 std::vector<Debug::DebugTexEntry> Debug::texEntries;
+std::vector<Debug::DebugCubeEntry> Debug::cubeEntries;
+std::vector<Debug::DebugSphereEntry> Debug::sphereEntries;
 
 SimpleFont* Debug::debugFont = nullptr;
 
@@ -40,6 +42,31 @@ void Debug::DrawLine(const Vector3& startpoint, const Vector3& endpoint, const V
 	lineEntries.emplace_back(newEntry);
 }
 
+void Debug::DrawCube(const Vector3& center, const Vector3& halfSizes, const Quaternion& orientation, const Vector4& colour, float time)
+{
+	DebugCubeEntry newEntry;
+
+	newEntry.center = center;
+	newEntry.halfSizes = halfSizes;
+	newEntry.orientation = orientation;
+	newEntry.colour = colour;
+	newEntry.time = time;
+
+	cubeEntries.emplace_back(newEntry);
+}
+
+void Debug::DrawSphere(const Vector3& center, const float radius, const Vector4& colour, float time)
+{
+	DebugSphereEntry newEntry;
+
+	newEntry.center = center;
+	newEntry.radius = radius;
+	newEntry.colour = colour;
+	newEntry.time = time;
+
+	sphereEntries.emplace_back(newEntry);
+}
+
 void Debug::DrawAxisLines(const Matrix4& modelMatrix, float scaleBoost, float time) {
 	Matrix4 local = modelMatrix;
 	local.SetColumn(3, { 0.0f, 0.0f, 0.0f, 1.0f });
@@ -56,22 +83,10 @@ void Debug::DrawAxisLines(const Matrix4& modelMatrix, float scaleBoost, float ti
 }
 
 void Debug::UpdateRenderables(float dt) {
-	int trim = 0;
-	for (int i = 0; i < lineEntries.size(); ) {
-		DebugLineEntry* e = &lineEntries[i];
-		e->time -= dt;
-		if (e->time < 0) {
-			trim++;
-			lineEntries[i] = lineEntries[lineEntries.size() - trim];
-		}
-		else {
-			++i;
-		}
-		if (i + trim >= lineEntries.size()) {
-			break;
-		}
-	}
-	lineEntries.resize(lineEntries.size() - trim);
+	TrimEntries(lineEntries, dt);
+	TrimEntries(cubeEntries, dt);
+	TrimEntries(sphereEntries, dt);
+
 	stringEntries.clear();
 	texEntries.clear();
 }
@@ -107,4 +122,13 @@ const std::vector<Debug::DebugLineEntry>& Debug::GetDebugLines() {
 const std::vector<Debug::DebugTexEntry>& NCL::Debug::GetDebugTex()
 {
 	return texEntries;
+}
+const std::vector<Debug::DebugCubeEntry>& NCL::Debug::GetDebugCubes()
+{
+	return cubeEntries;
+}
+
+const std::vector<Debug::DebugSphereEntry>& NCL::Debug::GetDebugSpheres()
+{
+	return sphereEntries;
 }
