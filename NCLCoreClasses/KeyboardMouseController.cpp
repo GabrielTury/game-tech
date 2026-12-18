@@ -57,5 +57,9 @@ bool	KeyboardMouseController::GetButton(uint32_t button)  const {
 	if (button == RightMouseButton) {
 		return mouse.ButtonDown(NCL::MouseButtons::Right);
 	}
+	if (button == SlowButton)
+	{
+		return keyboard.KeyDown(NCL::KeyCodes::TAB);
+	}
 	return 0.0f;
 }

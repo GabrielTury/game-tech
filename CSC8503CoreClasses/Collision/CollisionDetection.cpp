@@ -27,8 +27,28 @@ bool CollisionDetection::RayPlaneIntersection(const Ray&r, const Plane&p, RayCol
 	return true;
 }
 
+bool CollisionDetection::RayCompoundIntersection(const Ray& r, const Transform& worldTransform, const CompoundVolume& volume, RayCollision& collision)
+{
+	bool hit = false;
+
+	for (const CompoundVolume::Child& child : volume.GetChildren()) {
+		Transform childWorld =
+			volume.GetChildWorldTransform(worldTransform, child);
+
+		RayCollision childCollision;
+
+		if (RayVolumeIntersection(r, childWorld, *child.volume, childCollision)) {
+			if (!hit || childCollision.rayDistance < collision.rayDistance) {
+				collision = childCollision;
+				hit = true;
+			}
+		}
+	}
+
+	return hit;
+}
+
 bool CollisionDetection::RayIntersection(const Ray& r,GameObject& object, RayCollision& collision) {
-	bool hasCollided = false;
 
 	const Transform& worldTransform = object.GetTransform();
 	const CollisionVolume* volume	= object.GetBoundingVolume();
@@ -37,12 +57,19 @@ bool CollisionDetection::RayIntersection(const Ray& r,GameObject& object, RayCol
 		return false;
 	}
 
-	switch (volume->type) {
-		case VolumeType::AABB:		hasCollided = RayAABBIntersection(r, worldTransform, (const AABBVolume&)*volume	, collision); break;
-		case VolumeType::OBB:		hasCollided = RayOBBIntersection(r, worldTransform, (const OBBVolume&)*volume	, collision); break;
-		case VolumeType::Sphere:	hasCollided = RaySphereIntersection(r, worldTransform, (const SphereVolume&)*volume	, collision); break;
+	return RayVolumeIntersection(r, worldTransform, *volume, collision);
+}
 
-		case VolumeType::Capsule:	hasCollided = RayCapsuleIntersection(r, worldTransform, (const CapsuleVolume&)*volume, collision); break;
+bool CollisionDetection::RayVolumeIntersection(const Ray& r, const Transform& worldTransform, const CollisionVolume& volume, RayCollision& collision)
+{
+	bool hasCollided = false;
+
+	switch (volume.type) {
+	case VolumeType::AABB:		hasCollided = RayAABBIntersection(r, worldTransform, (const AABBVolume&)volume, collision); break;
+	case VolumeType::OBB:		hasCollided = RayOBBIntersection(r, worldTransform, (const OBBVolume&)volume, collision); break;
+	case VolumeType::Sphere:	hasCollided = RaySphereIntersection(r, worldTransform, (const SphereVolume&)volume, collision); break;
+	case VolumeType::Compound:	hasCollided = RayCompoundIntersection(r, worldTransform, (const CompoundVolume&)volume, collision); break;
+	case VolumeType::Capsule:	hasCollided = RayCapsuleIntersection(r, worldTransform, (const CapsuleVolume&)volume, collision); break;
 	}
 
 	return hasCollided;
@@ -154,61 +181,118 @@ bool CollisionDetection::ObjectIntersection(GameObject* a, GameObject* b, Collis
 	const Transform& transformA = a->GetConstTransform();
 	const Transform& transformB = b->GetConstTransform();
 
-	VolumeType pairType = (VolumeType)((int)volA->type | (int)volB->type);
+	return VolumeIntersection(*volA, transformA, *volB, transformB, collisionInfo);
+}
+
+bool CollisionDetection::VolumeIntersection(const CollisionVolume& volumeA, const Transform& worldTransformA, const CollisionVolume& volumeB, const Transform& worldTransformB, CollisionInfo& collisionInfo)
+{
+	GameObject* a = collisionInfo.a;
+	GameObject* b = collisionInfo.b;
+
+	VolumeType pairType = (VolumeType)((int)volumeA.type | (int)volumeB.type);
 
 	//Two AABBs
 	if (pairType == VolumeType::AABB) {
-		return AABBIntersection((AABBVolume&)*volA, transformA, (AABBVolume&)*volB, transformB, collisionInfo);
+		return AABBIntersection((AABBVolume&)volumeA, worldTransformA, (AABBVolume&)volumeB, worldTransformB, collisionInfo);
 	}
 	//Two Spheres
 	if (pairType == VolumeType::Sphere) {
-		return SphereIntersection((SphereVolume&)*volA, transformA, (SphereVolume&)*volB, transformB, collisionInfo);
+		return SphereIntersection((SphereVolume&)volumeA, worldTransformA, (SphereVolume&)volumeB, worldTransformB, collisionInfo);
 	}
 	//Two OBBs
 	if (pairType == VolumeType::OBB) {
-		return OBBIntersection((OBBVolume&)*volA, transformA, (OBBVolume&)*volB, transformB, collisionInfo);
+		return OBBIntersection((OBBVolume&)volumeA, worldTransformA, (OBBVolume&)volumeB, worldTransformB, collisionInfo);
+	}
+
+	if (pairType == VolumeType::Compound)
+	{
+		return CompoundIntersection((CompoundVolume&)volumeA, worldTransformA, (CompoundVolume&)volumeB, worldTransformB, collisionInfo);
 	}
 	//Two Capsules
 
 	//AABB vs Sphere pairs
-	if (volA->type == VolumeType::AABB && volB->type == VolumeType::Sphere) {
-		return AABBSphereIntersection((AABBVolume&)*volA, transformA, (SphereVolume&)*volB, transformB, collisionInfo);
+	if (volumeA.type == VolumeType::AABB && volumeB.type == VolumeType::Sphere) {
+		return AABBSphereIntersection((AABBVolume&)volumeA, worldTransformA, (SphereVolume&)volumeB, worldTransformB, collisionInfo);
 	}
-	if (volA->type == VolumeType::Sphere && volB->type == VolumeType::AABB) {
+	if (volumeA.type == VolumeType::Sphere && volumeB.type == VolumeType::AABB) {
 		collisionInfo.a = b;
 		collisionInfo.b = a;
-		return AABBSphereIntersection((AABBVolume&)*volB, transformB, (SphereVolume&)*volA, transformA, collisionInfo);
+		return AABBSphereIntersection((AABBVolume&)volumeB, worldTransformB, (SphereVolume&)volumeA, worldTransformA, collisionInfo);
 	}
 
 	//OBB vs sphere pairs
-	if (volA->type == VolumeType::OBB && volB->type == VolumeType::Sphere) {
-		return OBBSphereIntersection((OBBVolume&)*volA, transformA, (SphereVolume&)*volB, transformB, collisionInfo);
+	if (volumeA.type == VolumeType::OBB && volumeB.type == VolumeType::Sphere) {
+		return OBBSphereIntersection((OBBVolume&)volumeA, worldTransformA, (SphereVolume&)volumeB, worldTransformB, collisionInfo);
 	}
-	if (volA->type == VolumeType::Sphere && volB->type == VolumeType::OBB) {
+	if (volumeA.type == VolumeType::Sphere && volumeB.type == VolumeType::OBB) {
 		collisionInfo.a = b;
 		collisionInfo.b = a;
-		return OBBSphereIntersection((OBBVolume&)*volB, transformB, (SphereVolume&)*volA, transformA, collisionInfo);
+		return OBBSphereIntersection((OBBVolume&)volumeB, worldTransformB, (SphereVolume&)volumeA, worldTransformA, collisionInfo);
 	}
 
 	//Capsule vs other interactions
-	if (volA->type == VolumeType::Capsule && volB->type == VolumeType::Sphere) {
-		return SphereCapsuleIntersection((CapsuleVolume&)*volA, transformA, (SphereVolume&)*volB, transformB, collisionInfo);
+	if (volumeA.type == VolumeType::Capsule && volumeB.type == VolumeType::Sphere) {
+		return SphereCapsuleIntersection((CapsuleVolume&)volumeA, worldTransformA, (SphereVolume&)volumeB, worldTransformB, collisionInfo);
 	}
-	if (volA->type == VolumeType::Sphere && volB->type == VolumeType::Capsule) {
+	if (volumeA.type == VolumeType::Sphere && volumeB.type == VolumeType::Capsule) {
 		collisionInfo.a = b;
 		collisionInfo.b = a;
-		return SphereCapsuleIntersection((CapsuleVolume&)*volB, transformB, (SphereVolume&)*volA, transformA, collisionInfo);
+		return SphereCapsuleIntersection((CapsuleVolume&)volumeB, worldTransformB, (SphereVolume&)volumeA, worldTransformA, collisionInfo);
 	}
 
-	if (volA->type == VolumeType::Capsule && volB->type == VolumeType::AABB) {
-		return AABBCapsuleIntersection((CapsuleVolume&)*volA, transformA, (AABBVolume&)*volB, transformB, collisionInfo);
+	if (volumeA.type == VolumeType::Capsule && volumeB.type == VolumeType::AABB) {
+		return AABBCapsuleIntersection((CapsuleVolume&)volumeA, worldTransformA, (AABBVolume&)volumeB, worldTransformB, collisionInfo);
 	}
-	if (volB->type == VolumeType::Capsule && volA->type == VolumeType::AABB) {
+	if (volumeA.type == VolumeType::AABB && volumeB.type == VolumeType::Capsule) {
 		collisionInfo.a = b;
 		collisionInfo.b = a;
-		return AABBCapsuleIntersection((CapsuleVolume&)*volB, transformB, (AABBVolume&)*volA, transformA, collisionInfo);
+		return AABBCapsuleIntersection((CapsuleVolume&)volumeB, worldTransformB, (AABBVolume&)volumeA, worldTransformA, collisionInfo);
 	}
 
+	if (volumeA.type == VolumeType::OBB && volumeB.type == VolumeType::AABB)
+	{
+		return OBBAABBIntersction((OBBVolume&)volumeA, worldTransformA, (AABBVolume&)volumeB, worldTransformB, collisionInfo);
+	}
+	if (volumeA.type == VolumeType::AABB && volumeB.type == VolumeType::OBB)
+	{
+		collisionInfo.a = b;
+		collisionInfo.b = a;
+		return OBBAABBIntersction((OBBVolume&)volumeB, worldTransformB, (AABBVolume&)volumeA, worldTransformA, collisionInfo);
+	}
+	//AABB x Compound
+	if (volumeA.type == VolumeType::Compound && volumeB.type == VolumeType::AABB)
+	{
+		return CompoundIntersection((CompoundVolume&)volumeA, worldTransformA, (AABBVolume&)volumeB, worldTransformB, collisionInfo);
+	}
+	if (volumeA.type == VolumeType::AABB && volumeB.type == VolumeType::Compound)
+	{
+		collisionInfo.a = b;
+		collisionInfo.b = a;
+		return CompoundIntersection((CompoundVolume&)volumeA, worldTransformA, (AABBVolume&)volumeB, worldTransformB, collisionInfo);
+	}
+	//OBB x Ccompound
+	if (volumeA.type == VolumeType::Compound && volumeB.type == VolumeType::OBB)
+	{
+		return CompoundIntersection((CompoundVolume&)volumeA, worldTransformA, (OBBVolume&)volumeB, worldTransformB, collisionInfo);
+	}
+	if (volumeA.type == VolumeType::OBB && volumeB.type == VolumeType::Compound)
+	{
+		collisionInfo.a = b;
+		collisionInfo.b = a;
+		return CompoundIntersection((CompoundVolume&)volumeA, worldTransformA, (OBBVolume&)volumeB, worldTransformB, collisionInfo);
+	}
+	//Sphere x Compound
+	if (volumeA.type == VolumeType::Compound && volumeB.type == VolumeType::Sphere)
+	{
+		return CompoundIntersection((CompoundVolume&)volumeA, worldTransformA, (SphereVolume&)volumeB, worldTransformB, collisionInfo);
+	}
+	if (volumeA.type == VolumeType::Sphere && volumeB.type == VolumeType::Compound)
+	{
+		collisionInfo.a = b;
+		collisionInfo.b = a;
+		return CompoundIntersection((CompoundVolume&)volumeA, worldTransformA, (SphereVolume&)volumeB, worldTransformB, collisionInfo);
+	}
+	
 	return false;
 }
 
@@ -585,6 +669,283 @@ bool CollisionDetection::OBBIntersection(const OBBVolume& volumeA, const Transfo
 	// Offsets from each object's centre (world orientation), like SphereIntersection
 	collisionInfo.AddContactPoint(onA - centreA, onB - centreB, normal, penetration);
 	return true;
+}
+
+bool CollisionDetection::OBBAABBIntersction(const OBBVolume& volumeA, const Transform& worldTransformA, const AABBVolume& volumeB, const Transform& worldTransformB, CollisionInfo& collisionInfo)
+{
+	Vector3 obbPos = worldTransformA.GetPosition();
+	Vector3 aabbPos = worldTransformB.GetPosition();
+
+	Vector3 halfObb = volumeA.GetHalfDimensions();
+	Vector3 halfAabb = volumeB.GetHalfDimensions();
+
+	Matrix3 rotationObb = Quaternion::RotationMatrix<Matrix3>(worldTransformA.GetOrientation());	
+
+	Vector3 obbAxes[3] = { rotationObb * Vector3(1, 0, 0), rotationObb * Vector3(0, 1, 0), rotationObb * Vector3(0, 0, 1) };//Stores local axis for the object
+	Vector3 worldAxes[3] = {Vector3(1,0,0), Vector3(0,1,0), Vector3(0,0,1)};
+
+	Vector3 delta = aabbPos - obbPos; //Vector from A->B
+
+	float	bestScore = FLT_MAX;
+	float	penetration = 0.0f;
+	int		bestIndex = -1;
+	Vector3 normal;
+
+	for (int index = 0; index < 15; ++index) {
+		Vector3 axis;
+		if (index < 3) {
+			axis = obbAxes[index]; //volume A normals axis
+		}
+		else if (index < 6) {
+			axis = worldAxes[index - 3]; //volume B normals axis
+		}
+		else {
+			axis = Vector::Cross(obbAxes[(index - 6) / 3], worldAxes[(index - 6) % 3]); //AB edges
+		}
+
+		float length = Vector::Length(axis);
+		if (length < 0.001f) {
+			continue; // the two edges are parallel, so there is no new direction to test
+		}
+		axis = Vector::Normalise(axis);
+
+		//How far each projection goes in each axis
+		float radiusA = 0.0f;
+		float radiusB = 0.0f;
+		for (int i = 0; i < 3; ++i) {
+			radiusA += fabsf(Vector::Dot(obbAxes[i], axis)) * halfObb[i]; //fabs = float absolute
+			radiusB += fabsf(Vector::Dot(worldAxes[i], axis)) * halfAabb[i];
+		}
+
+		float distance = Vector::Dot(delta, axis);//Dot produtct projects the Vector between the two centres to the corresponding axis, getting how distant they are in that axis
+		float overlap = radiusA + radiusB - fabsf(distance);
+
+		if (overlap <= 0.0f) {
+			return false; //means 1 axis is not overlapping, therefore there is no collision
+		}
+
+		// Slightly prefer face axes, so resting boxes don't flicker between contact types //@AI suggestion
+		float score = index < 6 ? overlap : overlap * 1.05f + 0.001f;//epislon
+
+		if (score < bestScore) {
+			bestScore = score;
+			penetration = overlap;
+			bestIndex = index;
+			normal = distance < 0.0f ? -axis : axis; // always points A -> B
+		}
+	}
+
+	// ---------- 3. Find the contact point ----------
+	Vector3 onA;
+	Vector3 onB;
+
+	if (bestIndex < 6) { // a face is involved
+		// The 'reference' box owns the face, the 'incident' box is pushing into it
+		bool aIsReference = bestIndex < 3;
+		int refAxis = bestIndex % 3;
+
+		Vector3 refCentre = aIsReference ? obbPos : aabbPos;
+		Vector3 refHalf = aIsReference ? halfObb : halfAabb;
+		const Vector3* refAxes = aIsReference ? obbAxes : worldAxes;
+
+		Vector3 incCentre = aIsReference ? aabbPos : obbPos;
+		Vector3 incHalf = aIsReference ? halfAabb : halfObb;
+		const Vector3* incAxes = aIsReference ? worldAxes : obbAxes;
+
+		Vector3 refNormal = aIsReference ? normal : -normal; // out of ref, towards inc
+
+		// 3a. Incident face: the face of 'inc' that most directly opposes refNormal
+		int k = 0;
+		for (int i = 1; i < 3; ++i) {
+			if (fabsf(Vector::Dot(incAxes[i], refNormal)) > fabsf(Vector::Dot(incAxes[k], refNormal))) {
+				k = i;
+			}
+		}
+		float sign = Vector::Dot(incAxes[k], refNormal) > 0.0f ? -1.0f : 1.0f;
+
+		int u = (k + 1) % 3;
+		int v = (k + 2) % 3;
+		Vector3 faceCentre = incCentre + incAxes[k] * (sign * incHalf[k]);
+		Vector3 U = incAxes[u] * incHalf[u];
+		Vector3 V = incAxes[v] * incHalf[v];
+
+		std::vector<Vector3> polygon = {
+			faceCentre + U + V, faceCentre - U + V,
+			faceCentre - U - V, faceCentre + U - V
+		};
+
+		// 3b. Clip it against the 4 side planes of the reference face
+		for (int plane = 0; plane < 4; ++plane) {
+			int t = (refAxis + 1 + plane / 2) % 3;
+			Vector3 side = plane % 2 == 0 ? refAxes[t] : -refAxes[t];
+			float limit = Vector::Dot(side, refCentre) + refHalf[t];
+
+			std::vector<Vector3> clipped;
+			for (size_t i = 0; i < polygon.size(); ++i) {
+				Vector3 start = polygon[i];
+				Vector3 end = polygon[(i + 1) % polygon.size()];
+
+				float startDist = Vector::Dot(side, start) - limit; // <= 0 means inside
+				float endDist = Vector::Dot(side, end) - limit;
+
+				if (startDist <= 0.0f) {
+					clipped.push_back(start);
+				}
+				if ((startDist <= 0.0f) != (endDist <= 0.0f)) { // edge crosses the plane
+					float s = startDist / (startDist - endDist);
+					clipped.push_back(start + (end - start) * s);
+				}
+			}
+			polygon = clipped;
+		}
+
+		// 3c. Average the points that are below the reference face
+		float faceOffset = Vector::Dot(refNormal, refCentre) + refHalf[refAxis];
+
+		Vector3 pointSum;
+		float depthSum = 0.0f;
+		int count = 0;
+
+		for (const Vector3& p : polygon) {
+			float depth = faceOffset - Vector::Dot(refNormal, p);
+			if (depth >= 0.0f) {
+				pointSum = pointSum + p;
+				depthSum += depth;
+				count++;
+			}
+		}
+
+		Vector3 onRef;
+		Vector3 onInc;
+		if (count > 0) {
+			onInc = pointSum * (1.0f / count);
+			onRef = onInc + refNormal * (depthSum / count);
+		}
+		else { // rare numerical case: fall back to the deepest corner of 'inc'
+			onInc = incCentre;
+			for (int i = 0; i < 3; ++i) {
+				float s = Vector::Dot(incAxes[i], refNormal) > 0.0f ? -1.0f : 1.0f;
+				onInc = onInc + incAxes[i] * (s * incHalf[i]);
+			}
+			onRef = onInc + refNormal * penetration;
+		}
+
+		onA = aIsReference ? onRef : onInc;
+		onB = aIsReference ? onInc : onRef;
+	}
+	else { // edge against edge
+		int i = (bestIndex - 6) / 3; // edge direction on A
+		int j = (bestIndex - 6) % 3; // edge direction on B
+
+		// Midpoint of the edge on each box that is closest to the other box
+		Vector3 pA = obbPos;
+		Vector3 pB = aabbPos;
+		for (int k = 0; k < 3; ++k) {
+			if (k != i) {
+				float s = Vector::Dot(obbAxes[k], normal) > 0.0f ? 1.0f : -1.0f;
+				pA = pA + obbAxes[k] * (s * halfObb[k]);
+			}
+			if (k != j) {
+				float s = Vector::Dot(worldAxes[k], normal) > 0.0f ? -1.0f : 1.0f;
+				pB = pB + worldAxes[k] * (s * halfAabb[k]);
+			}
+		}
+
+		// Closest points between the lines pA + s*dA and pB + t*dB
+		Vector3 dA = obbAxes[i];
+		Vector3 dB = worldAxes[j];
+		Vector3 r = pA - pB;
+
+		float e = Vector::Dot(dA, dB);
+		float c = Vector::Dot(dA, r);
+		float f = Vector::Dot(dB, r);
+
+		float s = (e * f - c) / (1.0f - e * e); // parallel edges were skipped earlier
+		float t = f + e * s;
+
+		// Stay on the actual edges
+		s = fmaxf(-halfObb[i], fminf(s, halfObb[i]));
+		t = fmaxf(-halfAabb[j], fminf(t, halfAabb[j]));
+
+		onA = pA + dA * s;
+		onB = pB + dB * t;
+	}
+
+	// Offsets from each object's centre (world orientation), like SphereIntersection
+	collisionInfo.AddContactPoint(onA - obbPos, onB - aabbPos, normal, penetration);
+	return true;
+}
+
+bool CollisionDetection::CompoundIntersection(const CompoundVolume& volumeA, const Transform& worldTransformA,
+	const CollisionVolume& volumeB, const Transform& worldTransformB, CollisionInfo& collisionInfo)
+{
+	bool found = false;
+	float deepestPen = 0.0f;
+
+	for (const CompoundVolume::Child& childA : volumeA.GetChildren()) {
+		Transform childWorldA =
+			volumeA.GetChildWorldTransform(worldTransformA, childA);
+
+		Vector3 offsetA =
+			childWorldA.GetPosition() - worldTransformA.GetPosition();
+
+		if (volumeB.type == VolumeType::Compound) {
+			const CompoundVolume& compoundB = (const CompoundVolume&)volumeB;
+
+			for (const CompoundVolume::Child& childB : compoundB.GetChildren()) {
+				Transform childWorldB =
+					compoundB.GetChildWorldTransform(worldTransformB, childB);
+
+				Vector3 offsetB =
+					childWorldB.GetPosition() - worldTransformB.GetPosition();
+
+				CollisionInfo childInfo;
+
+				if (!VolumeIntersection(*childA.volume, childWorldA,
+					*childB.volume, childWorldB,
+					childInfo)) {
+					continue;
+				}
+
+				float penetration = childInfo.point.penetration;
+
+				if (!found || penetration > deepestPen) {
+					found = true;
+					deepestPen = penetration;
+
+					collisionInfo.AddContactPoint(
+						childInfo.point.localA + offsetA,
+						childInfo.point.localB + offsetB,
+						childInfo.point.normal,
+						penetration);
+				}
+			}
+		}
+		else {
+			CollisionInfo childInfo;
+
+			if (!VolumeIntersection(*childA.volume, childWorldA,
+				volumeB, worldTransformB,
+				childInfo)) {
+				continue;
+			}
+
+			float penetration = childInfo.point.penetration;
+
+			if (!found || penetration > deepestPen) {
+				found = true;
+				deepestPen = penetration;
+
+				collisionInfo.AddContactPoint(
+					childInfo.point.localA + offsetA,
+					childInfo.point.localB,
+					childInfo.point.normal,
+					penetration);
+			}
+		}
+	}
+
+	return found;
 }
 
 Matrix4 GenerateInverseView(const Camera &c) {

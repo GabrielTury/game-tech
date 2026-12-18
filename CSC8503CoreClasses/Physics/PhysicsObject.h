@@ -1,5 +1,6 @@
 #pragma once
 using namespace NCL::Maths;
+#include "Transform.h"
 
 namespace NCL {
 	class CollisionVolume;
@@ -65,13 +66,24 @@ namespace NCL {
 				return inverseInteriaTensor;
 			}
 
+			void UpdateSleep(float dt);
+
+			void Wake();
+			const bool GetAwake() const { return awake; }
+
 		protected:
 			const CollisionVolume* volume;
 			Transform& transform;
+			Transform lastTransform;
 
 			float inverseMass;
 			float elasticity;
 			float friction;
+
+			float sleepPosSqTreshold = 0.001f;
+			float sleepRotSqTreshold = 0.001f;
+			float sleepTimer;
+			const float sleepTime = 2.0f;
 
 			//linear stuff
 			Vector3 linearVelocity;
@@ -81,7 +93,9 @@ namespace NCL {
 			Vector3 angularVelocity;
 			Vector3 torque;
 			Vector3 inverseInertia;
-			Matrix3 inverseInteriaTensor;
+			Matrix3 inverseInteriaTensor;			
+
+			bool awake;
 		};
 	}
 }

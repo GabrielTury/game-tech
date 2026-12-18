@@ -98,6 +98,7 @@ void PhysicsSystem::Update(float dt) {
 	int iteratorCount = 0;
 	while(dTOffset > realDT) {
 		IntegrateAccel(realDT); //Update accelerations from external forces
+		
 		if (useBroadPhase) {
 			BroadPhase();
 			NarrowPhase();
@@ -106,6 +107,8 @@ void PhysicsSystem::Update(float dt) {
 			BasicCollisionDetection();
 		}
 
+		IntegrateVelocity(realDT); //update positions from new velocity changes
+
 		//This is our simple iterative solver - 
 		//we just run things multiple times, slowly moving things forward
 		//and then rechecking that the constraints have been met		
@@ -113,13 +116,14 @@ void PhysicsSystem::Update(float dt) {
 		for (int i = 0; i < constraintIterationCount; ++i) {
 			UpdateConstraints(constraintDt);	
 		}
-		IntegrateVelocity(realDT); //update positions from new velocity changes
 
 		dTOffset -= realDT;
 		iteratorCount++;
 	}
 
 	ClearForces();	//Once we've finished with the forces, reset them to zero
+
+	UpdatePhysicsSleep(dt);
 
 	UpdateCollisionList(); //Remove any old collisions
 
@@ -187,6 +191,13 @@ void PhysicsSystem::UpdateObjectAABBs() {
 	);
 }
 
+void PhysicsSystem::UpdatePhysicsSleep(float dt)
+{
+	gameWorld.OperateOnContents([dt](GameObject* g) {
+		PhysicsObject* object = g->GetPhysicsObject();
+		if (object != nullptr) object->UpdateSleep(dt);
+		});
+}
 /*
 
 This is how we'll be doing collision detection in tutorial 4.
@@ -231,15 +242,28 @@ void PhysicsSystem::ImpulseResolveCollision(GameObject& a, GameObject& b, Collis
 	PhysicsObject* physA = a.GetPhysicsObject();
 	PhysicsObject* physB = b.GetPhysicsObject();
 
+	if (physA == nullptr || physB == nullptr) return;
+
+	bool awakeA = physA->GetAwake();
+	bool awakeB = physB->GetAwake();
+
+	if (!awakeA && !awakeB) return;
+
+	float inverseMassA = physA->GetInverseMass();
+	float inverseMassB = physB->GetInverseMass();
+
+	if (!awakeA && inverseMassA > 0.0f) physA->Wake();
+	if (!awakeB && inverseMassB > 0.0f) physB->Wake();//Wake non-static objects
+
 	Transform& transformA = a.GetTransform();
 	Transform& transformB = b.GetTransform();
 
-	float totalMass = physA->GetInverseMass() + physB->GetInverseMass();
+	float totalMass = inverseMassA + inverseMassB;
 
 	if (totalMass == 0) return; //Two static objects
 
-	transformA.SetPosition(transformA.GetPosition() - (p.normal * p.penetration * (physA->GetInverseMass() / totalMass)));
-	transformB.SetPosition(transformB.GetPosition() + (p.normal * p.penetration * (physB->GetInverseMass() / totalMass)));
+	transformA.SetPosition(transformA.GetPosition() - (p.normal * p.penetration * (inverseMassA / totalMass)));
+	transformB.SetPosition(transformB.GetPosition() + (p.normal * p.penetration * (inverseMassB / totalMass)));
 
 	Vector3 relativeA = p.localA;
 	Vector3 relativeB = p.localB;
@@ -263,6 +287,18 @@ void PhysicsSystem::ImpulseResolveCollision(GameObject& a, GameObject& b, Collis
 
 	float j = (-(1.0f + cRestitution) * impulseForce) / (totalMass + angularEffect);
 
+	bool slowTreshold = Vector::LengthSquared(fullVelocityA) < 0.09 && Vector::LengthSquared(fullVelocityB) < 0.09;
+
+	if (j < 0.05 && slowTreshold)
+	{
+		physA->ClearForces();
+		physA->SetLinearVelocity(Vector3(0, 0, 0));
+		physA->SetAngularVelocity(Vector3(0, 0, 0));
+		physB->ClearForces();
+		physB->SetLinearVelocity(Vector3(0, 0, 0));
+		physB->SetAngularVelocity(Vector3(0, 0, 0));
+		return;
+	}
 	Vector3 fullImpulse = p.normal * j;
 
 	physA->ApplyLinearImpulse(-fullImpulse);
@@ -349,7 +385,8 @@ void PhysicsSystem::IntegrateAccel(float dt) {
 	{
 		PhysicsObject* object = (*i)->GetPhysicsObject();
 		
-		if (object == nullptr) continue;
+		if (object == nullptr || !object->GetAwake()) continue;
+
 
 		float inverseMass = object->GetInverseMass();
 
@@ -391,7 +428,7 @@ void PhysicsSystem::IntegrateVelocity(float dt) {
 	for (auto i = first; i != last; ++i)
 	{
 		PhysicsObject* object = (*i)->GetPhysicsObject();
-		if (object == nullptr) continue;
+		if (object == nullptr || !object->GetAwake()) continue;
 
 		Transform& transform = (*i)->GetTransform();
 
@@ -426,7 +463,8 @@ ones in the next 'game' frame.
 void PhysicsSystem::ClearForces() {
 	gameWorld.OperateOnContents(
 		[](GameObject* o) {
-			o->GetPhysicsObject()->ClearForces();
+			PhysicsObject* p = o->GetPhysicsObject(); 
+			if(p != nullptr) p->ClearForces();
 		}
 	);
 }

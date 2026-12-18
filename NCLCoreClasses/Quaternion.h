@@ -34,6 +34,8 @@ namespace NCL::Maths {
 
 			
 		static float Dot(const Quaternion &a, const Quaternion &b);
+		//Squared cordal distance,0 = no difference, 1 = 90 degress difference
+		static float RotDiffSq(const Quaternion& a, const Quaternion& b);
 
 		static Quaternion	Lerp(const Quaternion &from, const Quaternion &to, float by);
 		static Quaternion	Slerp(const Quaternion &from, const Quaternion &to, float by);
@@ -44,6 +46,7 @@ namespace NCL::Maths {
 
 		static Quaternion EulerAnglesToQuaternion(float pitch, float yaw, float roll);
 		static Quaternion AxisAngleToQuaterion(const Vector3& vector, float degrees);
+
 
 		inline bool  operator ==(const Quaternion &from)	const {
 			if (x != from.x || y != from.y || z != from.z || w != from.w) {

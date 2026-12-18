@@ -23,6 +23,8 @@ TutorialGame::TutorialGame(GameWorld& inWorld, GameTechRendererInterface& inRend
 	useGravity		= false;
 	inSelectionMode = false;
 
+	testStateObject = nullptr;
+
 	world.GetMainCamera().SetController(controller);
 
 	world.SetSunPosition({ -200.0f, 60.0f, -200.0f });
@@ -165,6 +167,45 @@ void TutorialGame::UpdateGame(float dt) {
 	MoveSelectedObject();
 }
 
+void DrawVolume(const CollisionVolume* volume, const Transform& t)
+{
+	switch (volume->type)
+	{
+	case VolumeType::AABB:
+	{
+		const AABBVolume* aabb = static_cast<const AABBVolume*>(volume);
+
+		Debug::DrawCube(t.GetPosition(), aabb->GetHalfDimensions(), Quaternion(), Debug::GREEN);
+		break;
+	}
+	case VolumeType::OBB:
+	{
+		const OBBVolume* obb = static_cast<const OBBVolume*>(volume);
+
+		Debug::DrawCube(t.GetPosition(), obb->GetHalfDimensions(), t.GetOrientation(), Debug::GREEN);
+		break;
+	}
+	case VolumeType::Sphere:
+	{
+		const SphereVolume* sphere = static_cast<const SphereVolume*>(volume);
+		Debug::DrawSphere(t.GetPosition(), sphere->GetRadius());
+		break;
+	}
+	case VolumeType::Compound:
+	{
+		const CompoundVolume* compound = static_cast<const CompoundVolume*>(volume);
+		for (const CompoundVolume::Child& child : compound->GetChildren())
+		{
+			Transform childTransform = compound->GetChildWorldTransform(t, child);
+			DrawVolume(child.volume, childTransform);
+		}
+		break;
+	}
+	default:
+		break;
+	}
+}
+
 void TutorialGame::DebugDrawCollisionVolumes()
 {
 	world.OperateOnContents([](GameObject* o)
@@ -174,31 +215,7 @@ void TutorialGame::DebugDrawCollisionVolumes()
 
 			const Transform& t = o->GetTransform();
 
-			switch (volume->type)
-			{
-			case VolumeType::AABB:
-			{
-				const AABBVolume* aabb = static_cast<const AABBVolume*>(volume);
-
-				Debug::DrawCube(t.GetPosition(), aabb->GetHalfDimensions(), Quaternion(), Debug::GREEN);
-				break;
-			}
-			case VolumeType::OBB:
-			{
-				const OBBVolume* obb = static_cast<const OBBVolume*>(volume);
-
-				Debug::DrawCube(t.GetPosition(), obb->GetHalfDimensions(), t.GetOrientation(), Debug::GREEN);
-				break;
-			}
-			case VolumeType::Sphere:
-			{
-				const SphereVolume* sphere = static_cast<const SphereVolume*>(volume);
-				Debug::DrawSphere(t.GetPosition(), sphere->GetRadius());
-				break;
-			}
-			default:
-				break;
-			}
+			DrawVolume(volume, t);
 		});
 }
 /*
@@ -571,8 +588,8 @@ void TutorialGame::InitDefaultFloor() {
 }
 
 void TutorialGame::InitGameExamples() {
-	//AddPlayerToWorld(Vector3(0, 5, 0));
-	testStateObject = AddStateObjectToWorld(Vector3(0, 5, 0));
+	AddPlayerToWorld(Vector3(0, 5, 0));
+	//testStateObject = AddStateObjectToWorld(Vector3(0, 5, 0));
 	AddPlayerVehicleToWorld(Vector3(15, 5, 0));
 
 	AddEnemyToWorld(Vector3(30, 5, 0));
@@ -674,8 +691,8 @@ void TutorialGame::BridgeConstraintTest()
 
 	Vector3 startPos = Vector3(50, 50, 50);
 
-	GameObject* start = AddCubeToWorld(startPos + Vector3(0, 0, 0), cubeSize, 0);
-	GameObject* end = AddCubeToWorld(startPos + Vector3((numLinks + 2) * cubeDistance, 0, 0), cubeSize, 0);
+	GameObject* start = AddCubeToWorld(startPos + Vector3(0, 0, 0), cubeSize, 1.00);
+	GameObject* end = AddCubeToWorld(startPos + Vector3((numLinks + 2) * cubeDistance, 0, 0), cubeSize, 1.0);
 
 	GameObject* previous = start;
 

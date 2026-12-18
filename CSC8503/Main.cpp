@@ -356,6 +356,8 @@ int main() {
 	c->MapAxis(3, "XLook");
 	c->MapAxis(4, "YLook");
 
+	c->MapButton(3, "ToggleSpeed");
+
 #define GAME TutorialGame
 
 	std::unique_ptr<GAME> game = std::make_unique<GAME>(*world, *renderer, *physics, *c);

@@ -90,6 +90,7 @@ namespace NCL {
 		float	pitch;
 		Vector3 position;
 		float	speed;
+		bool slowed = false;
 
 		const Controller* activeController = nullptr;
 	};

@@ -23,7 +23,7 @@ set_source_files_properties(${ALL_FILES} PROPERTIES LANGUAGE CXX)
 ################################################################################
 # Target
 ################################################################################
-add_library(${PROJECT_NAME} STATIC ${ALL_FILES})
+add_library(${PROJECT_NAME} STATIC ${ALL_FILES} "Collision/CompoundVolume.h" "Collision/CompoundVolume.cpp")
 set(ROOT_NAMESPACE CSC8503CoreClasses)
 
 target_precompile_headers(${PROJECT_NAME} PRIVATE    

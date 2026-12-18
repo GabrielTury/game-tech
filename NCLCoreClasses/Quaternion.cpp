@@ -89,6 +89,12 @@ float Quaternion::Dot(const Quaternion &a,const Quaternion &b){
 	return (a.x * b.x) + (a.y * b.y) + (a.z * b.z) + (a.w * b.w);
 }
 
+float Quaternion::RotDiffSq(const Quaternion& a, const Quaternion& b)
+{
+	const float diff = std::min(std::abs(Dot(a, b)), 1.0f);
+	return 1.0f - (diff * diff); //Squared cordal Distance
+}
+
 void Quaternion::Normalise(){
 	float magnitude = sqrt(x*x + y*y + z*z + w*w);
 

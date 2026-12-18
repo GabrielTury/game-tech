@@ -9,6 +9,7 @@
 #include "OBBVolume.h"
 #include "SphereVolume.h"
 #include "CapsuleVolume.h"
+#include "CompoundVolume.h"
 #include "Ray.h"
 
 using NCL::Camera;
@@ -78,12 +79,14 @@ namespace NCL {
 		static Ray BuildRayFromMouse(const PerspectiveCamera& c);
 
 		static bool RayIntersection(const Ray&r, GameObject& object, RayCollision &collisions);
+		static bool RayVolumeIntersection(const Ray& r, const Transform& worldTransform, const CollisionVolume& volume, RayCollision& collision);
 
 
 		static bool RayAABBIntersection(const Ray&r, const Transform& worldTransform, const AABBVolume&	volume, RayCollision& collision);
 		static bool RayOBBIntersection(const Ray&r, const Transform& worldTransform, const OBBVolume&	volume, RayCollision& collision);
 		static bool RaySphereIntersection(const Ray&r, const Transform& worldTransform, const SphereVolume& volume, RayCollision& collision);
 		static bool RayCapsuleIntersection(const Ray& r, const Transform& worldTransform, const CapsuleVolume& volume, RayCollision& collision);
+		static bool RayCompoundIntersection(const Ray& r, const Transform& worldTransform, const CompoundVolume& volume, RayCollision& collision);	
 
 
 		static bool RayPlaneIntersection(const Ray&r, const Plane&p, RayCollision& collisions);
@@ -92,6 +95,8 @@ namespace NCL {
 
 
 		static bool ObjectIntersection(GameObject* a, GameObject* b, CollisionInfo& collisionInfo);
+		static bool VolumeIntersection(	const CollisionVolume& volumeA, const Transform& worldTransformA,
+										const CollisionVolume& volumeB, const Transform& worldTransformB, CollisionInfo& collisionInfo);
 
 
 		static bool AABBIntersection(	const AABBVolume& volumeA, const Transform& worldTransformA,
@@ -105,6 +110,12 @@ namespace NCL {
 
 		static bool OBBIntersection(	const OBBVolume& volumeA, const Transform& worldTransformA,
 										const OBBVolume& volumeB, const Transform& worldTransformB, CollisionInfo& collisionInfo);
+
+		static bool OBBAABBIntersction(	const OBBVolume& volumeA, const Transform& worldTransformA,
+										const AABBVolume& volumeB, const Transform& worldTransformB, CollisionInfo& collisionInfo);
+
+		static bool CompoundIntersection(const CompoundVolume& volumeA, const Transform& worldTransformA,
+										const CollisionVolume& volumeB, const Transform& worldTransformB, CollisionInfo& collisionInfo);
 
 
 		static bool OBBSphereIntersection(const OBBVolume& volumeA, const Transform& worldTransformA,

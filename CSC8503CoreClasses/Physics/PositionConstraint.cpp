@@ -37,10 +37,21 @@ void PositionConstraint::UpdateConstraint(float dt)	{
 
 		PhysicsObject* physA = objectA->GetPhysicsObject();
 		PhysicsObject* physB = objectB->GetPhysicsObject();
+		
+		bool awakeA = physA->GetAwake();
+		bool awakeB = physB->GetAwake();
+
+		if (!awakeA && !awakeB) return;
+
+		float inverseMassA = physA->GetInverseMass();
+		float inverseMassB = physB->GetInverseMass();
+
+		if (!awakeA && inverseMassA > 0.0f) physA->Wake();
+		if (!awakeB && inverseMassB > 0.0f) physB->Wake();//Wake non-static objects
 
 		Vector3 relativeVelocity = physA->GetLinearVelocity() - physB->GetLinearVelocity();
 
-		float constraintMass = physA->GetInverseMass() + physB->GetInverseMass();
+		float constraintMass = inverseMassA + inverseMassB;
 
 		if (constraintMass > 0.0f)
 		{

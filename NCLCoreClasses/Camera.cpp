@@ -28,6 +28,9 @@ void Camera::UpdateCamera(float dt) {
 		yaw -= 360.0f;
 	}
 
+	slowed = activeController->GetNamedButton("ToggleSpeed");
+	speed = slowed ? 10.0f : 100.0f;
+
 	float frameSpeed = speed * dt;
 
 	Matrix3 yawRotation = Matrix::Rotation(yaw, Vector3(0, 1, 0));

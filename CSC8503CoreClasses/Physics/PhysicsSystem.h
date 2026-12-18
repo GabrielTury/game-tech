@@ -37,6 +37,8 @@ namespace NCL {
 			void UpdateCollisionList();
 			void UpdateObjectAABBs();
 
+			void UpdatePhysicsSleep(float dt);
+
 			void ImpulseResolveCollision(GameObject& a , GameObject&b, NCL::CollisionDetection::ContactPoint& p) const;
 
 			GameWorld& gameWorld;
